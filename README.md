@@ -1,4 +1,4 @@
-# Aluminap (Android-Mobile-App)
+# Aluminap (Android-Alarm-App)
 A simple alarm app that uses ambiance to wake you up without loud, abrasive alarm sounds. You can choose between either using brightening phone light only, ambient alarm sounds, or both at the same time. Features to note for the phone light include:
 - Choosing phone light colour
 - Choosing when the light starts to brighten
