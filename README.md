@@ -6,8 +6,6 @@
 
 A minimalist Android alarm app designed for gentler mornings—waking you with gradual screen illumination, ambient audio, or both instead of harsh, sudden alarms.
 
-> **Recruiter / Reviewer Note:** Built as an independent Android project demonstrating mobile UI state management, hardware/sensor integration (display brightness, camera torch, haptics, and audio), and release distribution. Replace any bracketed placeholders below with your exact stack and repository metadata before publishing.
-
 ## Table of Contents
 
 - [Overview](#overview)
@@ -42,7 +40,7 @@ Traditional alarms rely on abrupt volume spikes that can make waking up jarring.
 
 ### Direct APK Install
 
-1. Download the latest release APK from [Releases](../../releases) or [this APK link](REPLACE_WITH_APK_DOWNLOAD_URL).
+1. Download the latest release APK from [Releases](../../releases).
 2. On your Android device, open the file and allow installation from unknown sources for your browser/file manager if prompted.
 3. Launch **Aluminap** and grant the requested alarm, display, and hardware permissions.
 
