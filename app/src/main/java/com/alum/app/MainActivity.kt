@@ -6,6 +6,8 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.Saver
@@ -19,20 +21,35 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val barStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-        enableEdgeToEdge(barStyle, barStyle)
+        enableEdgeToEdge()
 
         val store = AlarmStore.get(this)
         val torch = Torch(this)
+        val themeSetting = ThemeSetting(this)
 
         setContent {
-            AlumTheme {
+            val themeMode by themeSetting.mode.collectAsStateWithLifecycle()
+            val dark = when (themeMode) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+            // Keeps the status bar icons readable when the app's mode differs from the phone's.
+            LaunchedEffect(dark) {
+                val clear = android.graphics.Color.TRANSPARENT
+                val barStyle = if (dark) SystemBarStyle.dark(clear) else SystemBarStyle.light(clear, clear)
+                enableEdgeToEdge(barStyle, barStyle)
+            }
+
+            AlumTheme(dark) {
                 val alarms by store.alarms.collectAsStateWithLifecycle()
                 var editing by rememberSaveable(stateSaver = AlarmSaver) { mutableStateOf<Alarm?>(null) }
 
                 when (val draft = editing) {
                     null -> AlarmListScreen(
                         alarms = alarms,
+                        themeMode = themeMode,
+                        onThemeMode = themeSetting::set,
                         onAdd = {
                             val now = LocalTime.now()
                             editing = Alarm(id = store.newId(), hour = now.hour, minute = now.minute)

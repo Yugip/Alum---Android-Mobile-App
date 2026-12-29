@@ -1,7 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="night">#12141C</color>
-    <style name="Theme.Alum" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/night</item>
+    <color name="day">#FFF8F2</color>
+
+    <style name="Theme.Alum" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/day</item>
+    </style>
+
+    <!-- The alarm light always opens dark, so it can't flash white in a dark room. -->
+    <style name="Theme.Alum.AlarmLight" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
     </style>
 </resources>

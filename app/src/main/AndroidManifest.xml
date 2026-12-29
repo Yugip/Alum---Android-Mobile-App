@@ -40,6 +40,7 @@
             android:launchMode="singleInstance"
             android:showWhenLocked="true"
             android:taskAffinity=""
+            android:theme="@style/Theme.Alum.AlarmLight"
             android:turnScreenOn="true" />
 
         <service

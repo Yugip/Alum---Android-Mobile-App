@@ -52,7 +52,7 @@ class LightActivity : ComponentActivity() {
             hide(WindowInsetsCompat.Type.systemBars())
         }
         setContent {
-            AlumTheme {
+            AlumTheme(dark = true) {
                 val session by AlarmService.current.collectAsStateWithLifecycle()
                 BackHandler { } // Only the Stop button ends the light.
                 when (val shown = session) {

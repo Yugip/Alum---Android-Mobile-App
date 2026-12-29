@@ -215,7 +215,12 @@ private fun ColorSwatch(name: String, color: Int, selected: Boolean, onClick: ()
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .semantics { contentDescription = name },
     ) {
-        Surface(color = Color(color), shape = CircleShape, modifier = Modifier.fillMaxSize()) { }
+        Surface(
+            color = Color(color),
+            shape = CircleShape,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            modifier = Modifier.fillMaxSize(),
+        ) { }
     }
 }
 
