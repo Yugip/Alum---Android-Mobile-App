@@ -2,10 +2,10 @@ package com.alum.app
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-/** Always dark, because the app is mostly opened at bedtime. */
 private val NightColors = darkColorScheme(
     primary = Color(0xFFFFB74D),
     onPrimary = Color(0xFF3A2300),
@@ -27,7 +27,28 @@ private val NightColors = darkColorScheme(
     outline = Color(0xFF7D8090),
 )
 
+private val DayColors = lightColorScheme(
+    primary = Color(0xFF8A5100),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFFFDDB5),
+    onPrimaryContainer = Color(0xFF3A2300),
+    secondaryContainer = Color(0xFFFFDDB5),
+    onSecondaryContainer = Color(0xFF3A2300),
+    tertiaryContainer = Color(0xFFFFDDB5),
+    onTertiaryContainer = Color(0xFF3A2300),
+    background = Color(0xFFFFF8F2),
+    onBackground = Color(0xFF201B14),
+    surface = Color(0xFFFFF8F2),
+    onSurface = Color(0xFF201B14),
+    surfaceVariant = Color(0xFFF0E3D5),
+    onSurfaceVariant = Color(0xFF5A4F42),
+    surfaceContainer = Color(0xFFF9EEE2),
+    surfaceContainerHigh = Color(0xFFF5E9DC),
+    surfaceContainerHighest = Color(0xFFF0E3D5),
+    outline = Color(0xFF82756A),
+)
+
 @Composable
-fun AlumTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = NightColors, content = content)
+fun AlumTheme(dark: Boolean, content: @Composable () -> Unit) {
+    MaterialTheme(colorScheme = if (dark) NightColors else DayColors, content = content)
 }
