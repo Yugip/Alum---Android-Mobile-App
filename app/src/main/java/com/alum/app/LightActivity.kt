@@ -92,7 +92,7 @@ class LightActivity : ComponentActivity() {
     }
 }
 
-/** Text on the black screen. White is too bright in a dark room. */
+/** For the buttons, and all text on the black screen. White is too bright in a dark room. */
 private val SoftGrey = Color(0xFFA4A8B0)
 
 @Composable
@@ -126,7 +126,6 @@ private fun LightScreen(
         Color.Black
     }
     val textColor = if (light) Color.Black else SoftGrey
-    val buttonTextColor = if (light) Color.White else SoftGrey
     val buttonColor = if (light) Color.Black else Color(0xFF2A2D3A)
     val timeFormat = DateFormat.getTimeFormat(LocalContext.current)
 
@@ -162,18 +161,18 @@ private fun LightScreen(
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
             if (snoozeMinutes != AlarmSettings.OFF) {
-                LightButton("Snooze $snoozeMinutes min", buttonColor, buttonTextColor, onSnooze)
+                LightButton("Snooze $snoozeMinutes min", buttonColor, onSnooze)
             }
-            LightButton("Stop", buttonColor, buttonTextColor, onStop)
+            LightButton("Stop", buttonColor, onStop)
         }
     }
 }
 
 @Composable
-private fun LightButton(label: String, color: Color, textColor: Color, onClick: () -> Unit) {
+private fun LightButton(label: String, color: Color, onClick: () -> Unit) {
     Button(
         onClick = onClick,
-        colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = textColor),
+        colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = SoftGrey),
     ) {
         Text(label, modifier = Modifier.padding(horizontal = 32.dp, vertical = 12.dp), fontSize = 20.sp)
     }
