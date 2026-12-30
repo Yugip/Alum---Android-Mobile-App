@@ -174,7 +174,7 @@ fun EditAlarmScreen(
 }
 
 @Composable
-private fun Section(title: String, hint: String? = null, content: @Composable () -> Unit) {
+internal fun Section(title: String, hint: String? = null, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             title,

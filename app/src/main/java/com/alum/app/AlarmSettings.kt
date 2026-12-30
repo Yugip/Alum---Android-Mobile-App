@@ -1,0 +1,48 @@
+package com.alum.app
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.core.content.edit
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+/** Settings that apply to every alarm. Use from the main thread only. */
+class AlarmSettings private constructor(private val prefs: SharedPreferences) {
+
+    private val _snoozeMinutes = MutableStateFlow(prefs.getInt(KEY_SNOOZE, 10))
+
+    /** How long a snooze lasts, or [SNOOZE_OFF]. */
+    val snoozeMinutes: StateFlow<Int> = _snoozeMinutes
+
+    private val _silenceMinutes = MutableStateFlow(prefs.getInt(KEY_SILENCE, 15))
+
+    /** How long an alarm stays at full light before it stops by itself. */
+    val silenceMinutes: StateFlow<Int> = _silenceMinutes
+
+    fun setSnoozeMinutes(minutes: Int) {
+        prefs.edit { putInt(KEY_SNOOZE, minutes) }
+        _snoozeMinutes.value = minutes
+    }
+
+    fun setSilenceMinutes(minutes: Int) {
+        prefs.edit { putInt(KEY_SILENCE, minutes) }
+        _silenceMinutes.value = minutes
+    }
+
+    companion object {
+        const val SNOOZE_OFF = 0
+        val SnoozeChoices = listOf(SNOOZE_OFF, 1, 5, 10, 15, 20, 30)
+        val SilenceChoices = listOf(1, 5, 10, 15, 30, 60)
+
+        private const val KEY_SNOOZE = "snoozeMinutes"
+        private const val KEY_SILENCE = "silenceMinutes"
+        private var instance: AlarmSettings? = null
+
+        fun get(context: Context): AlarmSettings = instance ?: run {
+            // Like the alarms, these are needed after a restart, before the phone is unlocked.
+            val storage = context.applicationContext.createDeviceProtectedStorageContext()
+            AlarmSettings(storage.getSharedPreferences("alarm_settings", Context.MODE_PRIVATE))
+                .also { instance = it }
+        }
+    }
+}

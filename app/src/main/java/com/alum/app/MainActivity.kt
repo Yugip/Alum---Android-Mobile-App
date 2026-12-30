@@ -26,6 +26,7 @@ class MainActivity : ComponentActivity() {
         val store = AlarmStore.get(this)
         val torch = Torch(this)
         val themeSetting = ThemeSetting(this)
+        val alarmSettings = AlarmSettings.get(this)
 
         setContent {
             val themeMode by themeSetting.mode.collectAsStateWithLifecycle()
@@ -44,18 +45,34 @@ class MainActivity : ComponentActivity() {
             AlumTheme(dark) {
                 val alarms by store.alarms.collectAsStateWithLifecycle()
                 var editing by rememberSaveable(stateSaver = AlarmSaver) { mutableStateOf<Alarm?>(null) }
+                var inSettings by rememberSaveable { mutableStateOf(false) }
 
-                when (val draft = editing) {
-                    null -> AlarmListScreen(
+                val draft = editing
+                when {
+                    inSettings -> {
+                        val snoozeMinutes by alarmSettings.snoozeMinutes.collectAsStateWithLifecycle()
+                        val silenceMinutes by alarmSettings.silenceMinutes.collectAsStateWithLifecycle()
+                        BackHandler { inSettings = false }
+                        SettingsScreen(
+                            themeMode = themeMode,
+                            snoozeMinutes = snoozeMinutes,
+                            silenceMinutes = silenceMinutes,
+                            onThemeMode = themeSetting::set,
+                            onSnoozeMinutes = alarmSettings::setSnoozeMinutes,
+                            onSilenceMinutes = alarmSettings::setSilenceMinutes,
+                            onBack = { inSettings = false },
+                        )
+                    }
+
+                    draft == null -> AlarmListScreen(
                         alarms = alarms,
-                        themeMode = themeMode,
-                        onThemeMode = themeSetting::set,
                         onAdd = {
                             val now = LocalTime.now()
                             editing = Alarm(id = store.newId(), hour = now.hour, minute = now.minute)
                         },
                         onEdit = { editing = it },
                         onToggle = { alarm, on -> apply(alarm.copy(enabled = on)) },
+                        onSettings = { inSettings = true },
                     )
 
                     else -> {
@@ -97,7 +114,9 @@ class MainActivity : ComponentActivity() {
         AlarmScheduler.rescheduleAll(this)
     }
 
-    private fun apply(alarm: Alarm) {
+    /** Saves a change made by the user, which also ends any snooze. */
+    private fun apply(changed: Alarm) {
+        val alarm = changed.copy(snoozedUntil = 0L)
         AlarmStore.get(this).save(alarm)
         AlarmService.drop(alarm.id)
         AlarmScheduler.schedule(this, alarm)

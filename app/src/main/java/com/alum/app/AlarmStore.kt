@@ -24,7 +24,17 @@ class AlarmStore private constructor(private val prefs: SharedPreferences) {
     /** Records that the occurrence at [target] is over. One-time alarms switch themselves off. */
     fun markHandled(id: Int, target: Long) {
         val alarm = get(id) ?: return
-        save(if (alarm.days.isEmpty()) alarm.copy(enabled = false) else alarm.copy(handledUntil = target))
+        save(
+            if (alarm.days.isEmpty()) {
+                alarm.copy(enabled = false, snoozedUntil = 0L)
+            } else {
+                alarm.copy(handledUntil = target, snoozedUntil = 0L)
+            },
+        )
+    }
+
+    fun markSnoozed(id: Int, until: Long) {
+        get(id)?.let { save(it.copy(snoozedUntil = until)) }
     }
 
     private fun update(alarms: List<Alarm>) {

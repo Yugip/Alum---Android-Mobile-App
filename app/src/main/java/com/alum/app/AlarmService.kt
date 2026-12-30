@@ -59,15 +59,28 @@ class AlarmService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            stopCurrent()
-            return START_REDELIVER_INTENT
+        // If Android has to restart us it repeats alarm starts, but must not repeat button presses.
+        when (intent?.action) {
+            ACTION_STOP -> {
+                stopCurrent()
+                return START_NOT_STICKY
+            }
+            ACTION_SNOOZE -> {
+                snoozeCurrent()
+                return START_NOT_STICKY
+            }
         }
         acquireWakeLock(this)
-        val target = intent?.getLongExtra(AlarmScheduler.EXTRA_TARGET, 0L) ?: 0L
         val alarm = AlarmStore.get(this).get(intent?.getIntExtra(AlarmScheduler.EXTRA_ID, 0) ?: 0)
+        val firedTarget = intent?.getLongExtra(AlarmScheduler.EXTRA_TARGET, 0L) ?: 0L
+        // Android repeats the original start if it had to restart us, so check for a later snooze.
+        val target = maxOf(firedTarget, alarm?.snoozedUntil ?: 0L)
         if (alarm != null && alarm.enabled && sessions.none { it.alarm.id == alarm.id && it.target == target }) {
-            val rampStart = intent!!.getLongExtra(AlarmScheduler.EXTRA_RAMP_START, target)
+            val rampStart = if (target == firedTarget) {
+                intent!!.getLongExtra(AlarmScheduler.EXTRA_RAMP_START, target)
+            } else {
+                System.currentTimeMillis()
+            }
             sessions += Session(alarm, rampStart, target)
         }
         // Android requires a notification for every start, even if there turns out to be nothing to do.
@@ -89,11 +102,12 @@ class AlarmService : Service() {
     private fun tick() {
         handler.removeCallbacks(ticker)
         val now = System.currentTimeMillis()
+        val silenceAfter = AlarmSettings.get(this).silenceMinutes.value * 60_000L
 
-        // Once an alarm is due it takes over from any earlier one, and it stops by itself eventually.
+        // Once an alarm is due it takes over from any earlier one, and it stops by itself after the time chosen in settings.
         val newestDue = sessions.filter { it.isDue(now) }
             .maxWithOrNull(compareBy({ it.target }, { it.alarm.vibrate }, { it.alarm.flashlight }))
-        sessions.filter { it.isDue(now) && (it != newestDue || now > it.target + MAX_FULL_LIGHT_MS) }
+        sessions.filter { it.isDue(now) && (it != newestDue || now >= it.target + silenceAfter) }
             .forEach { finish(it) }
 
         val session = sessions.minByOrNull { it.target }
@@ -113,6 +127,21 @@ class AlarmService : Service() {
 
     private fun stopCurrent() {
         _current.value?.let { finish(it) }
+        tick()
+    }
+
+    private fun snoozeCurrent() {
+        val session = _current.value
+        val minutes = AlarmSettings.get(this).snoozeMinutes.value
+        if (session != null && minutes != AlarmSettings.SNOOZE_OFF) {
+            acquireWakeLock(this) // Restarts its time limit.
+            val snoozed = session.snoozed(System.currentTimeMillis(), minutes)
+            sessions -= session
+            sessions += snoozed
+            val store = AlarmStore.get(this)
+            store.markSnoozed(session.alarm.id, snoozed.target)
+            store.get(session.alarm.id)?.let { AlarmScheduler.scheduleSnoozeEnd(this, it) }
+        }
         tick()
     }
 
@@ -152,10 +181,6 @@ class AlarmService : Service() {
             Intent(this, LightActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE,
         )
-        val stop = PendingIntent.getService(
-            this, 0, Intent(this, AlarmService::class.java).setAction(ACTION_STOP),
-            PendingIntent.FLAG_IMMUTABLE,
-        )
         val time = session?.let { DateFormat.getTimeFormat(this).format(Date(it.target)) }.orEmpty()
         val notification = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
@@ -166,9 +191,16 @@ class AlarmService : Service() {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setOngoing(true)
+            .setOnlyAlertOnce(true) // Otherwise each update pops up a banner over the light.
             .setContentIntent(openLight)
             .setFullScreenIntent(openLight, true)
-            .addAction(0, "Stop", stop)
+            .apply {
+                val minutes = AlarmSettings.get(this@AlarmService).snoozeMinutes.value
+                if (minutes != AlarmSettings.SNOOZE_OFF) {
+                    addAction(0, "Snooze $minutes min", serviceAction(ACTION_SNOOZE))
+                }
+            }
+            .addAction(0, "Stop", serviceAction(ACTION_STOP))
             .build()
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED
@@ -182,16 +214,18 @@ class AlarmService : Service() {
         shownNotification = session?.let { it to due }
     }
 
+    private fun serviceAction(action: String): PendingIntent = PendingIntent.getService(
+        this, 0, Intent(this, AlarmService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE,
+    )
+
     companion object {
         private const val CHANNEL = "light_alarm"
         private const val ACTION_STOP = "com.alum.app.STOP"
+        private const val ACTION_SNOOZE = "com.alum.app.SNOOZE"
         private const val TICK_MS = 250L
 
-        /** Stop on its own after this long at full light, to spare the battery and the LED. */
-        private const val MAX_FULL_LIGHT_MS = 15 * 60_000L
-
-        /** Longer than the longest brightening period plus [MAX_FULL_LIGHT_MS]. */
-        private const val WAKE_LOCK_MS = 2 * 60 * 60_000L
+        /** Longer than the longest brightening period plus the longest time at full light. */
+        private const val WAKE_LOCK_MS = 3 * 60 * 60_000L
 
         private val _current = MutableStateFlow<Session?>(null)
 
@@ -215,6 +249,11 @@ class AlarmService : Service() {
         /** Stops the alarm that is showing. */
         fun stop() {
             running?.stopCurrent()
+        }
+
+        /** Dims the alarm that is showing and starts it again over the chosen snooze time. */
+        fun snooze() {
+            running?.snoozeCurrent()
         }
 
         /** Turns the light off for an alarm that was edited, switched off or deleted. */

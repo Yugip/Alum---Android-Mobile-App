@@ -66,6 +66,36 @@ class AlarmTest {
     }
 
     @Test
+    fun snoozeRestartsFromDimAndEndsAtFullLight() {
+        val snoozed = Session(sevenAm, at(1, 6, 45), at(1, 7)).snoozed(at(1, 7, 2), minutes = 10)
+        assertEquals(at(1, 7, 12), snoozed.target)
+        assertEquals(0f, snoozed.lightLevel(at(1, 7, 2)), 0f)
+        assertEquals(0.25f, snoozed.lightLevel(at(1, 7, 7)), 0.001f)
+        assertEquals(1f, snoozed.lightLevel(at(1, 7, 12)), 0f)
+    }
+
+    @Test
+    fun snoozingEarlyNeverMakesTheAlarmEarlier() {
+        val session = Session(sevenAm, at(1, 6, 30), at(1, 7))
+        assertEquals(at(1, 7), session.snoozed(at(1, 6, 40), minutes = 5).target)
+        assertEquals(at(1, 7, 8), session.snoozed(at(1, 6, 58), minutes = 10).target)
+    }
+
+    @Test
+    fun snoozedAlarmIsNextUntilItPasses() {
+        val alarm = sevenAm.copy(days = setOf(MONDAY), snoozedUntil = at(1, 7, 10))
+        assertEquals(at(1, 7, 10), alarm.nextTarget(at(1, 7, 5), zone))
+        assertEquals(at(8, 7), alarm.nextTarget(at(1, 7, 10), zone))
+        assertNull(alarm.copy(enabled = false).nextTarget(at(1, 7, 5), zone))
+    }
+
+    @Test
+    fun loadsAlarmsSavedBeforeSnoozeExisted() {
+        val old = sevenAm.toJson().apply { remove("snoozedUntil") }
+        assertEquals(sevenAm, Alarm.fromJson(old))
+    }
+
+    @Test
     fun torchUsesItsWholeRange() {
         assertEquals(1, torchStep(0f, 45))
         assertEquals(45, torchStep(1f, 45))
@@ -77,7 +107,7 @@ class AlarmTest {
         val alarm = Alarm(
             id = 3, hour = 22, minute = 5, name = "Pills \"now\"", days = setOf(FRIDAY),
             color = 0xFF3D8BFF.toInt(), flashlight = true, vibrate = true, rampMinutes = 30,
-            enabled = false, handledUntil = 1_780_000_000_000,
+            enabled = false, handledUntil = 1_780_000_000_000, snoozedUntil = 1_780_000_600_000,
         )
         assertEquals(alarm, Alarm.fromJson(org.json.JSONObject(alarm.toJson().toString())))
     }

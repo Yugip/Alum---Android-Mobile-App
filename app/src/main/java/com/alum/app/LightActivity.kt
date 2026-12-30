@@ -51,13 +51,21 @@ class LightActivity : ComponentActivity() {
             systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             hide(WindowInsetsCompat.Type.systemBars())
         }
+        val settings = AlarmSettings.get(this)
         setContent {
             AlumTheme(dark = true) {
                 val session by AlarmService.current.collectAsStateWithLifecycle()
-                BackHandler { } // Only the Stop button ends the light.
+                val snoozeMinutes by settings.snoozeMinutes.collectAsStateWithLifecycle()
+                BackHandler { } // Only the buttons end or snooze the light.
                 when (val shown = session) {
                     null -> LaunchedEffect(Unit) { finish() }
-                    else -> LightScreen(shown, ::setBrightness, AlarmService::stop)
+                    else -> LightScreen(
+                        session = shown,
+                        snoozeMinutes = snoozeMinutes,
+                        onBrightness = ::setBrightness,
+                        onSnooze = AlarmService::snooze,
+                        onStop = AlarmService::stop,
+                    )
                 }
             }
         }
@@ -80,7 +88,13 @@ class LightActivity : ComponentActivity() {
 }
 
 @Composable
-private fun LightScreen(session: Session, onBrightness: (Float) -> Unit, onStop: () -> Unit) {
+private fun LightScreen(
+    session: Session,
+    snoozeMinutes: Int,
+    onBrightness: (Float) -> Unit,
+    onSnooze: () -> Unit,
+    onStop: () -> Unit,
+) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(session) {
         while (true) {
@@ -122,11 +136,24 @@ private fun LightScreen(session: Session, onBrightness: (Float) -> Unit, onStop:
                 Text("Alarm at ${timeFormat.format(Date(session.target))}", color = textColor)
             }
         }
-        Button(
-            onClick = onStop,
-            colors = ButtonDefaults.buttonColors(containerColor = Color.Black, contentColor = Color.White),
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
-            Text("Stop", modifier = Modifier.padding(horizontal = 32.dp, vertical = 12.dp), fontSize = 20.sp)
+            if (snoozeMinutes != AlarmSettings.SNOOZE_OFF) {
+                LightButton("Snooze $snoozeMinutes min", onSnooze)
+            }
+            LightButton("Stop", onStop)
         }
+    }
+}
+
+@Composable
+private fun LightButton(label: String, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        colors = ButtonDefaults.buttonColors(containerColor = Color.Black, contentColor = Color.White),
+    ) {
+        Text(label, modifier = Modifier.padding(horizontal = 32.dp, vertical = 12.dp), fontSize = 20.sp)
     }
 }

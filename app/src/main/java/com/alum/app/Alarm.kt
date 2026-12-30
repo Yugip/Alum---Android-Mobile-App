@@ -22,11 +22,14 @@ data class Alarm(
     val enabled: Boolean = true,
     /** Set time of the last occurrence that finished, so stopping early doesn't restart it. */
     val handledUntil: Long = 0L,
+    /** When a snoozed alarm is due again. Saved so a restart doesn't lose it. */
+    val snoozedUntil: Long = 0L,
 ) {
     /** The next set time strictly after [now], in epoch milliseconds, or null if switched off. */
     fun nextTarget(now: Long, zone: ZoneId = ZoneId.systemDefault()): Long? {
         if (!enabled) return null
         val after = maxOf(now, handledUntil)
+        if (snoozedUntil > after) return snoozedUntil
         val startDate = Instant.ofEpochMilli(after).atZone(zone).toLocalDate()
         return (0L..7L).asSequence()
             .map { startDate.plusDays(it) }
@@ -51,6 +54,7 @@ data class Alarm(
         .put("rampMinutes", rampMinutes)
         .put("enabled", enabled)
         .put("handledUntil", handledUntil)
+        .put("snoozedUntil", snoozedUntil)
 
     companion object {
         const val DEFAULT_COLOR = 0xFFFFD9A0.toInt()
@@ -70,6 +74,7 @@ data class Alarm(
                 rampMinutes = json.getInt("rampMinutes"),
                 enabled = json.getBoolean("enabled"),
                 handledUntil = json.getLong("handledUntil"),
+                snoozedUntil = json.optLong("snoozedUntil", 0L), // Missing in older saves.
             )
         }
     }
@@ -79,6 +84,13 @@ data class Alarm(
 data class Session(val alarm: Alarm, val rampStart: Long, val target: Long) {
 
     fun isDue(now: Long): Boolean = now >= target
+
+    /**
+     * Starts again from dim, reaching full light when the snooze ends. Snoozing while the light is
+     * still brightening never makes the alarm due before its set time.
+     */
+    fun snoozed(now: Long, minutes: Int): Session =
+        copy(rampStart = now, target = maxOf(target, now + minutes * 60_000L))
 
     /**
      * Light output from 0 to 1. Eyes notice changes in dim light far more than in bright light,
