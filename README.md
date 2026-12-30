@@ -11,14 +11,8 @@ A minimalist Android alarm app designed for gentler mornings—waking you with g
 
 - [Overview](#overview)
 - [Features](#features)
-- [Roadmap](#roadmap)
 - [Installation](#installation)
   - [Direct APK Install](#direct-apk-install)
-  - [Build from Source](#build-from-source)
-- [Architecture & Tech Stack](#architecture--tech-stack)
-- [Permissions & Hardware Considerations](#permissions--hardware-considerations)
-- [Contributing](#contributing)
-- [License](#license)
 
 ## Overview
 
@@ -40,10 +34,3 @@ Traditional alarms rely on abrupt volume spikes that can make waking up jarring.
 3. Launch **Aluminap** and grant the requested alarm, display, and hardware permissions.
 
 > **Security Note:** Sideloaded APKs outside Google Play trigger Android security prompts. Verify the file checksum (`sha256sum`) if you publish release hashes.
-
-### Build from Source
-
-1. Clone the repository:
-   ```bash
-   git clone [https://github.com/](https://github.com/)<your-username>/Android-Alarm-App.git
-   cd Android-Alarm-App
