@@ -27,7 +27,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -106,7 +105,7 @@ private fun LightScreen(
 
     // The color also rises from near black, since minimum screen brightness is still quite bright.
     val background = lerp(Color.Black, Color(session.alarm.color), 0.15f + 0.85f * session.lightLevel(now))
-    val textColor = if (background.luminance() > 0.18f) Color.Black else Color.White
+    val textColor = Color.Black
     val timeFormat = DateFormat.getTimeFormat(LocalContext.current)
 
     Column(

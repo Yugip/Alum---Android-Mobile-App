@@ -14,7 +14,7 @@ class AlarmSettings private constructor(private val prefs: SharedPreferences) {
     /** How long a snooze lasts, or [SNOOZE_OFF]. */
     val snoozeMinutes: StateFlow<Int> = _snoozeMinutes
 
-    private val _silenceMinutes = MutableStateFlow(prefs.getInt(KEY_SILENCE, 15))
+    private val _silenceMinutes = MutableStateFlow(prefs.getInt(KEY_SILENCE, 3))
 
     /** How long an alarm stays at full light before it stops by itself. */
     val silenceMinutes: StateFlow<Int> = _silenceMinutes
@@ -31,8 +31,14 @@ class AlarmSettings private constructor(private val prefs: SharedPreferences) {
 
     companion object {
         const val SNOOZE_OFF = 0
-        val SnoozeChoices = listOf(SNOOZE_OFF, 1, 5, 10, 15, 20, 30)
-        val SilenceChoices = listOf(1, 5, 10, 15, 30, 60)
+        val SnoozeChoices = listOf(SNOOZE_OFF, 1, 3, 5, 10, 15, 20, 30)
+        val SilenceChoices = listOf(1, 2, 3, 5, 10, 15, 20, 30, 45, 60)
+
+        /** Longest custom snooze or silence time. */
+        const val MAX_MINUTES = 180
+
+        /** The minutes in [text], or null if it isn't a usable custom time. */
+        fun parseMinutes(text: String): Int? = text.trim().toIntOrNull()?.takeIf { it in 1..MAX_MINUTES }
 
         private const val KEY_SNOOZE = "snoozeMinutes"
         private const val KEY_SILENCE = "silenceMinutes"

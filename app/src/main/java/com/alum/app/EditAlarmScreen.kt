@@ -129,6 +129,11 @@ fun EditAlarmScreen(
                     LightColors.forEach { (name, color) ->
                         ColorSwatch(name, color, color == alarm.color) { onChange(alarm.copy(color = color)) }
                     }
+                    CustomColorSwatch(
+                        color = alarm.color,
+                        selected = LightColors.none { (_, color) -> color == alarm.color },
+                        onColor = { onChange(alarm.copy(color = it)) },
+                    )
                 }
             }
 

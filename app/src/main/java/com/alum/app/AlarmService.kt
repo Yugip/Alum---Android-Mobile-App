@@ -224,8 +224,8 @@ class AlarmService : Service() {
         private const val ACTION_SNOOZE = "com.alum.app.SNOOZE"
         private const val TICK_MS = 250L
 
-        /** Longer than the longest brightening period plus the longest time at full light. */
-        private const val WAKE_LOCK_MS = 3 * 60 * 60_000L
+        /** Longer than the longest snooze plus the longest time at full light. */
+        private const val WAKE_LOCK_MS = (2 * AlarmSettings.MAX_MINUTES + 60) * 60_000L
 
         private val _current = MutableStateFlow<Session?>(null)
 
