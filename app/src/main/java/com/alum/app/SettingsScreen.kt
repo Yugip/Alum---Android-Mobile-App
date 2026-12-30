@@ -72,7 +72,7 @@ fun SettingsScreen(
             }
             Section(
                 "Snooze",
-                hint = if (snoozeMinutes == AlarmSettings.SNOOZE_OFF) {
+                hint = if (snoozeMinutes == AlarmSettings.OFF) {
                     "Alarms won't show a Snooze button"
                 } else {
                     "The light goes back to dim and the sound to quiet, then both build up again over this time"
@@ -82,7 +82,11 @@ fun SettingsScreen(
             }
             Section(
                 "Silence after",
-                hint = "If you don't respond, the light, sound and vibration stop this long after the alarm time",
+                hint = if (silenceMinutes == AlarmSettings.OFF) {
+                    "Alarms keep going until you stop or snooze them"
+                } else {
+                    "If you don't respond, the light, sound and vibration stop this long after the alarm time"
+                },
             ) {
                 MinuteChoices("Custom silence time", AlarmSettings.SilenceChoices, silenceMinutes, onSilenceMinutes)
             }
@@ -134,7 +138,7 @@ private fun MinuteChoices(
             FilterChip(
                 selected = minutes == selected,
                 onClick = { onSelect(minutes) },
-                label = { Text(if (minutes == AlarmSettings.SNOOZE_OFF) "Off" else "$minutes min") },
+                label = { Text(if (minutes == AlarmSettings.OFF) "Off" else "$minutes min") },
             )
         }
         val isCustom = selected !in choices

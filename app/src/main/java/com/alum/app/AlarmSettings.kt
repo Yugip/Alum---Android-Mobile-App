@@ -11,12 +11,12 @@ class AlarmSettings private constructor(private val prefs: SharedPreferences) {
 
     private val _snoozeMinutes = MutableStateFlow(prefs.getInt(KEY_SNOOZE, 10))
 
-    /** How long a snooze lasts, or [SNOOZE_OFF]. */
+    /** How long a snooze lasts, or [OFF]. */
     val snoozeMinutes: StateFlow<Int> = _snoozeMinutes
 
     private val _silenceMinutes = MutableStateFlow(prefs.getInt(KEY_SILENCE, 3))
 
-    /** How long an alarm stays at full light before it stops by itself. */
+    /** How long an alarm stays at full light before it stops by itself, or [OFF]. */
     val silenceMinutes: StateFlow<Int> = _silenceMinutes
 
     fun setSnoozeMinutes(minutes: Int) {
@@ -30,9 +30,10 @@ class AlarmSettings private constructor(private val prefs: SharedPreferences) {
     }
 
     companion object {
-        const val SNOOZE_OFF = 0
-        val SnoozeChoices = listOf(SNOOZE_OFF, 1, 3, 5, 10, 15, 20, 30)
-        val SilenceChoices = listOf(1, 2, 3, 5, 10, 15, 20, 30, 45, 60)
+        /** For either setting: no snooze button, or never silencing by itself. */
+        const val OFF = 0
+        val SnoozeChoices = listOf(OFF, 1, 3, 5, 10, 15, 20, 30)
+        val SilenceChoices = listOf(OFF, 1, 2, 3, 5, 10, 15, 20, 30, 45, 60)
 
         /** Longest custom snooze or silence time. */
         const val MAX_MINUTES = 180

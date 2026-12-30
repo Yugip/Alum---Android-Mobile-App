@@ -54,6 +54,7 @@ fun AlarmListScreen(
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
+                navigationIcon = { AppLogo() },
                 title = { AppName() },
                 actions = { TextButton(onClick = onSettings) { Text("Settings") } },
             )
@@ -125,7 +126,7 @@ private fun AlarmCard(alarm: Alarm, onClick: () -> Unit, onToggle: (Boolean) -> 
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(time, style = MaterialTheme.typography.displaySmall)
-                    if (alarm.wakeWith.light) Box(
+                    if (alarm.light) Box(
                         Modifier
                             .size(16.dp)
                             .clip(CircleShape)
@@ -135,9 +136,10 @@ private fun AlarmCard(alarm: Alarm, onClick: () -> Unit, onToggle: (Boolean) -> 
                 }
                 val extras = listOfNotNull(
                     describeDays(alarm.days),
-                    alarm.wakeWith.label.takeIf { alarm.wakeWith.sound },
+                    "Light".takeIf { alarm.light },
                     "Flashlight".takeIf { alarm.usesFlashlight },
-                    "Vibration".takeIf { alarm.vibrate },
+                    "Sound".takeIf { alarm.sound },
+                    "Vibration".takeIf { alarm.vibrates },
                 )
                 Text(
                     extras.joinToString(" · "),

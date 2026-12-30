@@ -6,13 +6,6 @@ import java.time.DayOfWeek
 import java.time.Instant
 import java.time.ZoneId
 
-/** What an alarm uses to wake the user. Light covers both the screen and the flashlight. */
-enum class WakeWith(val label: String, val light: Boolean, val sound: Boolean) {
-    LIGHT("Light only", light = true, sound = false),
-    SOUND("Sound only", light = false, sound = true),
-    BOTH("Light and sound", light = true, sound = true),
-}
-
 data class Alarm(
     val id: Int,
     val hour: Int,
@@ -24,19 +17,26 @@ data class Alarm(
     val color: Int = DEFAULT_COLOR,
     val flashlight: Boolean = false,
     val vibrate: Boolean = false,
-    val wakeWith: WakeWith = WakeWith.LIGHT,
+    /** Whether to use the screen, and the flashlight if that's on too. */
+    val light: Boolean = true,
+    val sound: Boolean = true,
     /** The chosen sound file. Empty means the phone's own alarm sound. */
     val soundUri: String = "",
     val soundName: String = "",
-    /** How long before the set time the light starts to brighten and the sound to get louder. */
-    val rampMinutes: Int = DEFAULT_RAMP_MINUTES,
+    /** How long before the set time the light starts to brighten. */
+    val lightRampMinutes: Int = DEFAULT_RAMP_MINUTES,
+    /** How long before the set time the sound starts to get louder. */
+    val soundRampMinutes: Int = DEFAULT_RAMP_MINUTES,
     val enabled: Boolean = true,
     /** Set time of the last occurrence that finished, so stopping early doesn't restart it. */
     val handledUntil: Long = 0L,
     /** When a snoozed alarm is due again. Saved so a restart doesn't lose it. */
     val snoozedUntil: Long = 0L,
 ) {
-    val usesFlashlight get() = flashlight && wakeWith.light
+    val usesFlashlight get() = flashlight && light
+
+    /** With light and sound both off, vibrating is all that's left. */
+    val vibrates get() = vibrate || (!light && !sound)
 
     /** The next set time strictly after [now], in epoch milliseconds, or null if switched off. */
     fun nextTarget(now: Long, zone: ZoneId = ZoneId.systemDefault()): Long? {
@@ -51,9 +51,11 @@ data class Alarm(
             .firstOrNull { it > after }
     }
 
-    /** When the light should start for [target]. If that has already passed, it starts now. */
-    fun rampStart(target: Long, now: Long): Long =
-        maxOf(now, target - rampMinutes * 60_000L)
+    /** When the first of light and sound should start for [target]. If that has passed, it's now. */
+    fun rampStart(target: Long, now: Long): Long {
+        val minutes = maxOf(if (light) lightRampMinutes else 0, if (sound) soundRampMinutes else 0)
+        return maxOf(now, target - minutes * 60_000L)
+    }
 
     fun toJson(): JSONObject = JSONObject()
         .put("id", id)
@@ -64,10 +66,12 @@ data class Alarm(
         .put("color", color)
         .put("flashlight", flashlight)
         .put("vibrate", vibrate)
-        .put("wakeWith", wakeWith.name)
+        .put("light", light)
+        .put("sound", sound)
         .put("soundUri", soundUri)
         .put("soundName", soundName)
-        .put("rampMinutes", rampMinutes)
+        .put("lightRampMinutes", lightRampMinutes)
+        .put("soundRampMinutes", soundRampMinutes)
         .put("enabled", enabled)
         .put("handledUntil", handledUntil)
         .put("snoozedUntil", snoozedUntil)
@@ -77,6 +81,9 @@ data class Alarm(
         const val DEFAULT_RAMP_MINUTES = 15
 
         fun fromJson(json: JSONObject): Alarm {
+            // Older versions saved one start time, and light or sound as a single choice.
+            val oldChoice = json.optString("wakeWith")
+            val oldRamp = json.optInt("rampMinutes", DEFAULT_RAMP_MINUTES)
             val days = json.getJSONArray("days")
             return Alarm(
                 id = json.getInt("id"),
@@ -87,11 +94,12 @@ data class Alarm(
                 color = json.getInt("color"),
                 flashlight = json.getBoolean("flashlight"),
                 vibrate = json.getBoolean("vibrate"),
-                // Missing in alarms saved before sound existed.
-                wakeWith = WakeWith.entries.find { it.name == json.optString("wakeWith") } ?: WakeWith.LIGHT,
+                light = json.optBoolean("light", oldChoice != "SOUND"),
+                sound = json.optBoolean("sound", oldChoice == "SOUND" || oldChoice == "BOTH"),
                 soundUri = json.optString("soundUri"),
                 soundName = json.optString("soundName"),
-                rampMinutes = json.getInt("rampMinutes"),
+                lightRampMinutes = json.optInt("lightRampMinutes", oldRamp),
+                soundRampMinutes = json.optInt("soundRampMinutes", oldRamp),
                 enabled = json.getBoolean("enabled"),
                 handledUntil = json.getLong("handledUntil"),
                 snoozedUntil = json.optLong("snoozedUntil", 0L), // Missing in older saves.
@@ -101,26 +109,45 @@ data class Alarm(
 }
 
 /** One occurrence of an alarm that is currently going off or building up to its set time. */
-data class Session(val alarm: Alarm, val rampStart: Long, val target: Long) {
+data class Session(val alarm: Alarm, val lightStart: Long, val soundStart: Long, val target: Long) {
 
     fun isDue(now: Long): Boolean = now >= target
 
     /**
-     * Starts again from dim, reaching full light when the snooze ends. Snoozing while the light is
+     * Starts again from dim and quiet, reaching full light and volume when the snooze ends. Snoozing while the light is
      * still brightening never makes the alarm due before its set time.
      */
     fun snoozed(now: Long, minutes: Int): Session =
-        copy(rampStart = now, target = maxOf(target, now + minutes * 60_000L))
+        copy(lightStart = now, soundStart = now, target = maxOf(target, now + minutes * 60_000L))
+
+    fun lightOn(now: Long): Boolean = alarm.light && now >= lightStart
+
+    fun soundOn(now: Long): Boolean = alarm.sound && now >= soundStart
+
+    fun lightLevel(now: Long): Float = level(lightStart, now)
+
+    fun soundLevel(now: Long): Float = level(soundStart, now)
 
     /**
-     * Light output and sound volume from 0 to 1. Eyes notice changes in dim light far more than in bright light,
-     * so progress is squared to make the brightening look even. Ears work much the same way.
+     * Light output or sound volume from 0 to 1. Eyes notice changes in dim light far more than in
+     * bright light, so progress is squared to make the brightening look even. Ears work much the
+     * same way.
      */
-    fun lightLevel(now: Long): Float {
+    private fun level(start: Long, now: Long): Float {
         if (now >= target) return 1f
-        if (now <= rampStart) return 0f
-        val progress = (now - rampStart).toFloat() / (target - rampStart)
+        if (now <= start) return 0f
+        val progress = (now - start).toFloat() / (target - start)
         return progress * progress
+    }
+
+    companion object {
+        /** An alarm that went off at [firedAt]. Light and sound each wait for their own start time. */
+        fun of(alarm: Alarm, firedAt: Long, target: Long) = Session(
+            alarm = alarm,
+            lightStart = maxOf(firedAt, target - alarm.lightRampMinutes * 60_000L),
+            soundStart = maxOf(firedAt, target - alarm.soundRampMinutes * 60_000L),
+            target = target,
+        )
     }
 }
 

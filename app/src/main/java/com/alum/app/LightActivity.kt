@@ -40,7 +40,7 @@ import java.util.Date
 
 /**
  * Fills the screen with the alarm's color and raises the screen brightness as time passes. For a
- * sound-only alarm the screen stays black and just holds the buttons.
+ * sound-only alarm, or until the light's start time, the screen is black and just holds the buttons.
  */
 class LightActivity : ComponentActivity() {
 
@@ -100,14 +100,13 @@ private fun LightScreen(
     onSnooze: () -> Unit,
     onStop: () -> Unit,
 ) {
-    val light = session.alarm.wakeWith.light
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(session) {
         while (true) {
             now = System.currentTimeMillis()
             onBrightness(
                 when {
-                    light -> session.lightLevel(now)
+                    session.lightOn(now) -> session.lightLevel(now)
                     session.isDue(now) -> null // Normal brightness, so the buttons are easy to find.
                     else -> 0f
                 },
@@ -117,6 +116,7 @@ private fun LightScreen(
     }
 
     // The color also rises from near black, since minimum screen brightness is still quite bright.
+    val light = session.lightOn(now)
     val background = if (light) {
         lerp(Color.Black, Color(session.alarm.color), 0.15f + 0.85f * session.lightLevel(now))
     } else {
@@ -157,7 +157,7 @@ private fun LightScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
-            if (snoozeMinutes != AlarmSettings.SNOOZE_OFF) {
+            if (snoozeMinutes != AlarmSettings.OFF) {
                 LightButton("Snooze $snoozeMinutes min", buttonColor, onSnooze)
             }
             LightButton("Stop", buttonColor, onStop)

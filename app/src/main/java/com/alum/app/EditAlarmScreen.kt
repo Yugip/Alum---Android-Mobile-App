@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -121,70 +122,33 @@ fun EditAlarmScreen(
                 }
             }
 
-            Section("Wake up with") {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    WakeWith.entries.forEach { choice ->
-                        FilterChip(
-                            selected = choice == alarm.wakeWith,
-                            onClick = { onChange(alarm.copy(wakeWith = choice)) },
-                            label = { Text(choice.label) },
+            HorizontalDivider()
+            SwitchRow(
+                title = "Light",
+                hint = "The screen gets brighter until the alarm time",
+                checked = alarm.light,
+                onCheckedChange = { onChange(alarm.copy(light = it)) },
+            )
+            if (alarm.light) {
+                Section("Screen color") {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        LightColors.forEach { (name, color) ->
+                            ColorSwatch(name, color, color == alarm.color) { onChange(alarm.copy(color = color)) }
+                        }
+                        CustomColorSwatch(
+                            color = alarm.color,
+                            selected = LightColors.none { (_, color) -> color == alarm.color },
+                            onColor = { onChange(alarm.copy(color = it)) },
                         )
                     }
                 }
-            }
-
-            if (alarm.wakeWith.sound) {
-                Section(
-                    "Sound",
-                    hint = "Plays an MP3 or WAV file from a random point, getting louder up to your phone's alarm volume",
-                ) {
-                    SoundPicker(alarm.soundName) { uri, name ->
-                        onChange(alarm.copy(soundUri = uri, soundName = name))
-                    }
+                Section("Light fade-in start") {
+                    RampChips(alarm.lightRampMinutes) { onChange(alarm.copy(lightRampMinutes = it)) }
                 }
-            }
-
-            if (alarm.wakeWith.light) Section("Screen color") {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    LightColors.forEach { (name, color) ->
-                        ColorSwatch(name, color, color == alarm.color) { onChange(alarm.copy(color = color)) }
-                    }
-                    CustomColorSwatch(
-                        color = alarm.color,
-                        selected = LightColors.none { (_, color) -> color == alarm.color },
-                        onColor = { onChange(alarm.copy(color = it)) },
-                    )
-                }
-            }
-
-            Section(
-                title = when (alarm.wakeWith) {
-                    WakeWith.LIGHT -> "Start brightening"
-                    WakeWith.SOUND -> "Start getting louder"
-                    WakeWith.BOTH -> "Start brightening and getting louder"
-                },
-                hint = when (alarm.wakeWith) {
-                    WakeWith.LIGHT -> "Reaches full brightness at the alarm time"
-                    WakeWith.SOUND -> "Reaches full volume at the alarm time"
-                    WakeWith.BOTH -> "Reaches full brightness and volume at the alarm time"
-                },
-            ) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    RampChoices.forEach { minutes ->
-                        FilterChip(
-                            selected = minutes == alarm.rampMinutes,
-                            onClick = { onChange(alarm.copy(rampMinutes = minutes)) },
-                            label = { Text("$minutes min before") },
-                        )
-                    }
-                }
-            }
-
-            Column {
-                if (alarm.wakeWith.light) SwitchRow(
+                SwitchRow(
                     title = "Flashlight",
                     hint = when {
                         !torch.isAvailable -> "This phone doesn't have a flashlight"
@@ -195,19 +159,59 @@ fun EditAlarmScreen(
                     enabled = torch.isAvailable,
                     onCheckedChange = { onChange(alarm.copy(flashlight = it)) },
                 )
-                SwitchRow(
-                    title = "Vibration",
-                    hint = "Starts at the alarm time",
-                    checked = alarm.vibrate,
-                    onCheckedChange = { onChange(alarm.copy(vibrate = it)) },
-                )
             }
+
+            HorizontalDivider()
+            SwitchRow(
+                title = "Sound",
+                hint = "Gets louder until the alarm time, up to your phone's alarm volume",
+                checked = alarm.sound,
+                onCheckedChange = { onChange(alarm.copy(sound = it)) },
+            )
+            if (alarm.sound) {
+                Section("Sound file", hint = "MP3 and WAV files start from a random point") {
+                    SoundPicker(alarm.soundName) { uri, name ->
+                        onChange(alarm.copy(soundUri = uri, soundName = name))
+                    }
+                }
+                Section("Volume increase start") {
+                    RampChips(alarm.soundRampMinutes) { onChange(alarm.copy(soundRampMinutes = it)) }
+                }
+            }
+
+            HorizontalDivider()
+            val vibrationOnly = !alarm.light && !alarm.sound
+            SwitchRow(
+                title = "Vibration",
+                hint = if (vibrationOnly) {
+                    "Stays on while light and sound are both off"
+                } else {
+                    "Starts at the alarm time"
+                },
+                checked = alarm.vibrates,
+                enabled = !vibrationOnly,
+                onCheckedChange = { onChange(alarm.copy(vibrate = it)) },
+            )
 
             if (!isNew) {
                 TextButton(onClick = onDelete, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                     Text("Delete alarm", color = MaterialTheme.colorScheme.error)
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RampChips(selected: Int, onSelect: (Int) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        RampChoices.forEach { minutes ->
+            FilterChip(
+                selected = minutes == selected,
+                onClick = { onSelect(minutes) },
+                label = { Text("$minutes min before") },
+            )
         }
     }
 }

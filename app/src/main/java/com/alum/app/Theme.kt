@@ -1,18 +1,31 @@
 package com.alum.app
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 private val NightColors = darkColorScheme(
@@ -77,6 +90,26 @@ fun AppName() {
         fontWeight = FontWeight.SemiBold,
         fontSize = 30.sp,
     )
+}
+
+/** The launcher icon, which keeps its dark background in light mode. */
+@Composable
+fun AppLogo() {
+    Box(
+        modifier = Modifier
+            .padding(start = 12.dp)
+            .size(40.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(colorResource(R.color.night)),
+        contentAlignment = Alignment.Center,
+    ) {
+        // The logo's file has wide empty margins, which launchers also crop.
+        Image(
+            painterResource(R.drawable.ic_launcher_foreground),
+            contentDescription = null,
+            modifier = Modifier.requiredSize(64.dp),
+        )
+    }
 }
 
 @Composable
