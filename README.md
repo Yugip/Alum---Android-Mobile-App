@@ -31,12 +31,6 @@ Traditional alarms rely on abrupt volume spikes that can make waking up jarring.
 - **Optional Flashlight Support:** Toggle the device torch/flashlight to complement screen brightness.
 - **Targeted Vibration:** Enable haptic vibration at the scheduled alarm time.
 
-## Roadmap
-
-- **Alarm Modes:** Explicit per-alarm selection for **light only**, **sound only**, or **light + sound**.
-- **Audio Library:** Built-in ambient soundscapes plus local `.mp3` selection from device storage.
-- **UX & Reliability Polish:** Gradual volume fade-ins, Do-Not-Disturb handling, and automated instrumentation tests.
-
 ## Installation
 
 ### Direct APK Install
