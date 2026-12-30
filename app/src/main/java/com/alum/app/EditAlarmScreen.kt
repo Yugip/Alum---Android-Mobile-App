@@ -121,7 +121,30 @@ fun EditAlarmScreen(
                 }
             }
 
-            Section("Screen color") {
+            Section("Wake up with") {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WakeWith.entries.forEach { choice ->
+                        FilterChip(
+                            selected = choice == alarm.wakeWith,
+                            onClick = { onChange(alarm.copy(wakeWith = choice)) },
+                            label = { Text(choice.label) },
+                        )
+                    }
+                }
+            }
+
+            if (alarm.wakeWith.sound) {
+                Section(
+                    "Sound",
+                    hint = "Plays an MP3 or WAV file from a random point, getting louder up to your phone's alarm volume",
+                ) {
+                    SoundPicker(alarm.soundName) { uri, name ->
+                        onChange(alarm.copy(soundUri = uri, soundName = name))
+                    }
+                }
+            }
+
+            if (alarm.wakeWith.light) Section("Screen color") {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -137,7 +160,18 @@ fun EditAlarmScreen(
                 }
             }
 
-            Section("Start brightening", hint = "Reaches full brightness at the alarm time") {
+            Section(
+                title = when (alarm.wakeWith) {
+                    WakeWith.LIGHT -> "Start brightening"
+                    WakeWith.SOUND -> "Start getting louder"
+                    WakeWith.BOTH -> "Start brightening and getting louder"
+                },
+                hint = when (alarm.wakeWith) {
+                    WakeWith.LIGHT -> "Reaches full brightness at the alarm time"
+                    WakeWith.SOUND -> "Reaches full volume at the alarm time"
+                    WakeWith.BOTH -> "Reaches full brightness and volume at the alarm time"
+                },
+            ) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     RampChoices.forEach { minutes ->
                         FilterChip(
@@ -150,7 +184,7 @@ fun EditAlarmScreen(
             }
 
             Column {
-                SwitchRow(
+                if (alarm.wakeWith.light) SwitchRow(
                     title = "Flashlight",
                     hint = when {
                         !torch.isAvailable -> "This phone doesn't have a flashlight"

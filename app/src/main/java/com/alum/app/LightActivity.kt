@@ -38,7 +38,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import java.util.Date
 
-/** Fills the screen with the alarm's color and raises the screen brightness as time passes. */
+/**
+ * Fills the screen with the alarm's color and raises the screen brightness as time passes. For a
+ * sound-only alarm the screen stays black and just holds the buttons.
+ */
 class LightActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -80,9 +83,12 @@ class LightActivity : ComponentActivity() {
         super.onStop()
     }
 
-    private fun setBrightness(level: Float) {
-        // Exactly 0 can switch the screen off on some phones.
-        window.attributes = window.attributes.apply { screenBrightness = level.coerceIn(0.01f, 1f) }
+    /** Sets the screen brightness from 0 to 1, or back to the phone's own if [level] is null. */
+    private fun setBrightness(level: Float?) {
+        window.attributes = window.attributes.apply {
+            // Exactly 0 can switch the screen off on some phones.
+            screenBrightness = level?.coerceIn(0.01f, 1f) ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        }
     }
 }
 
@@ -90,22 +96,34 @@ class LightActivity : ComponentActivity() {
 private fun LightScreen(
     session: Session,
     snoozeMinutes: Int,
-    onBrightness: (Float) -> Unit,
+    onBrightness: (Float?) -> Unit,
     onSnooze: () -> Unit,
     onStop: () -> Unit,
 ) {
+    val light = session.alarm.wakeWith.light
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(session) {
         while (true) {
             now = System.currentTimeMillis()
-            onBrightness(session.lightLevel(now))
+            onBrightness(
+                when {
+                    light -> session.lightLevel(now)
+                    session.isDue(now) -> null // Normal brightness, so the buttons are easy to find.
+                    else -> 0f
+                },
+            )
             delay(100)
         }
     }
 
     // The color also rises from near black, since minimum screen brightness is still quite bright.
-    val background = lerp(Color.Black, Color(session.alarm.color), 0.15f + 0.85f * session.lightLevel(now))
-    val textColor = Color.Black
+    val background = if (light) {
+        lerp(Color.Black, Color(session.alarm.color), 0.15f + 0.85f * session.lightLevel(now))
+    } else {
+        Color.Black
+    }
+    val textColor = if (light) Color.Black else Color.White
+    val buttonColor = if (light) Color.Black else Color(0xFF2A2D3A)
     val timeFormat = DateFormat.getTimeFormat(LocalContext.current)
 
     Column(
@@ -140,18 +158,18 @@ private fun LightScreen(
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
             if (snoozeMinutes != AlarmSettings.SNOOZE_OFF) {
-                LightButton("Snooze $snoozeMinutes min", onSnooze)
+                LightButton("Snooze $snoozeMinutes min", buttonColor, onSnooze)
             }
-            LightButton("Stop", onStop)
+            LightButton("Stop", buttonColor, onStop)
         }
     }
 }
 
 @Composable
-private fun LightButton(label: String, onClick: () -> Unit) {
+private fun LightButton(label: String, color: Color, onClick: () -> Unit) {
     Button(
         onClick = onClick,
-        colors = ButtonDefaults.buttonColors(containerColor = Color.Black, contentColor = Color.White),
+        colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Color.White),
     ) {
         Text(label, modifier = Modifier.padding(horizontal = 32.dp, vertical = 12.dp), fontSize = 20.sp)
     }

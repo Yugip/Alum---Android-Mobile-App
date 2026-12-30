@@ -125,7 +125,7 @@ private fun AlarmCard(alarm: Alarm, onClick: () -> Unit, onToggle: (Boolean) -> 
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(time, style = MaterialTheme.typography.displaySmall)
-                    Box(
+                    if (alarm.wakeWith.light) Box(
                         Modifier
                             .size(16.dp)
                             .clip(CircleShape)
@@ -135,7 +135,8 @@ private fun AlarmCard(alarm: Alarm, onClick: () -> Unit, onToggle: (Boolean) -> 
                 }
                 val extras = listOfNotNull(
                     describeDays(alarm.days),
-                    "Flashlight".takeIf { alarm.flashlight },
+                    alarm.wakeWith.label.takeIf { alarm.wakeWith.sound },
+                    "Flashlight".takeIf { alarm.usesFlashlight },
                     "Vibration".takeIf { alarm.vibrate },
                 )
                 Text(

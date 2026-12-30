@@ -6,6 +6,13 @@ import java.time.DayOfWeek
 import java.time.Instant
 import java.time.ZoneId
 
+/** What an alarm uses to wake the user. Light covers both the screen and the flashlight. */
+enum class WakeWith(val label: String, val light: Boolean, val sound: Boolean) {
+    LIGHT("Light only", light = true, sound = false),
+    SOUND("Sound only", light = false, sound = true),
+    BOTH("Light and sound", light = true, sound = true),
+}
+
 data class Alarm(
     val id: Int,
     val hour: Int,
@@ -17,7 +24,11 @@ data class Alarm(
     val color: Int = DEFAULT_COLOR,
     val flashlight: Boolean = false,
     val vibrate: Boolean = false,
-    /** How long before the set time the light starts to brighten. */
+    val wakeWith: WakeWith = WakeWith.LIGHT,
+    /** The chosen sound file. Empty means the phone's own alarm sound. */
+    val soundUri: String = "",
+    val soundName: String = "",
+    /** How long before the set time the light starts to brighten and the sound to get louder. */
     val rampMinutes: Int = DEFAULT_RAMP_MINUTES,
     val enabled: Boolean = true,
     /** Set time of the last occurrence that finished, so stopping early doesn't restart it. */
@@ -25,6 +36,8 @@ data class Alarm(
     /** When a snoozed alarm is due again. Saved so a restart doesn't lose it. */
     val snoozedUntil: Long = 0L,
 ) {
+    val usesFlashlight get() = flashlight && wakeWith.light
+
     /** The next set time strictly after [now], in epoch milliseconds, or null if switched off. */
     fun nextTarget(now: Long, zone: ZoneId = ZoneId.systemDefault()): Long? {
         if (!enabled) return null
@@ -51,6 +64,9 @@ data class Alarm(
         .put("color", color)
         .put("flashlight", flashlight)
         .put("vibrate", vibrate)
+        .put("wakeWith", wakeWith.name)
+        .put("soundUri", soundUri)
+        .put("soundName", soundName)
         .put("rampMinutes", rampMinutes)
         .put("enabled", enabled)
         .put("handledUntil", handledUntil)
@@ -71,6 +87,10 @@ data class Alarm(
                 color = json.getInt("color"),
                 flashlight = json.getBoolean("flashlight"),
                 vibrate = json.getBoolean("vibrate"),
+                // Missing in alarms saved before sound existed.
+                wakeWith = WakeWith.entries.find { it.name == json.optString("wakeWith") } ?: WakeWith.LIGHT,
+                soundUri = json.optString("soundUri"),
+                soundName = json.optString("soundName"),
                 rampMinutes = json.getInt("rampMinutes"),
                 enabled = json.getBoolean("enabled"),
                 handledUntil = json.getLong("handledUntil"),
@@ -80,7 +100,7 @@ data class Alarm(
     }
 }
 
-/** One occurrence of an alarm whose light is currently on. */
+/** One occurrence of an alarm that is currently going off or building up to its set time. */
 data class Session(val alarm: Alarm, val rampStart: Long, val target: Long) {
 
     fun isDue(now: Long): Boolean = now >= target
@@ -93,8 +113,8 @@ data class Session(val alarm: Alarm, val rampStart: Long, val target: Long) {
         copy(rampStart = now, target = maxOf(target, now + minutes * 60_000L))
 
     /**
-     * Light output from 0 to 1. Eyes notice changes in dim light far more than in bright light,
-     * so progress is squared to make the brightening look even.
+     * Light output and sound volume from 0 to 1. Eyes notice changes in dim light far more than in bright light,
+     * so progress is squared to make the brightening look even. Ears work much the same way.
      */
     fun lightLevel(now: Long): Float {
         if (now >= target) return 1f

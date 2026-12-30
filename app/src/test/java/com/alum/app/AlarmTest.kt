@@ -90,9 +90,34 @@ class AlarmTest {
     }
 
     @Test
-    fun loadsAlarmsSavedBeforeSnoozeExisted() {
-        val old = sevenAm.toJson().apply { remove("snoozedUntil") }
+    fun loadsAlarmsSavedByOlderVersions() {
+        val old = sevenAm.toJson().apply {
+            listOf("snoozedUntil", "wakeWith", "soundUri", "soundName").forEach { remove(it) }
+        }
         assertEquals(sevenAm, Alarm.fromJson(old))
+    }
+
+    @Test
+    fun soundOnlyKeepsTheFlashlightOff() {
+        val alarm = sevenAm.copy(flashlight = true)
+        assertTrue(alarm.usesFlashlight)
+        assertTrue(alarm.copy(wakeWith = WakeWith.BOTH).usesFlashlight)
+        assertTrue(!alarm.copy(wakeWith = WakeWith.SOUND).usesFlashlight)
+    }
+
+    @Test
+    fun soundStartsQuietAndReachesFullVolume() {
+        assertEquals(0.02f, soundVolume(0f), 0f)
+        assertEquals(0.25f, soundVolume(0.25f), 0f)
+        assertEquals(1f, soundVolume(1f), 0f)
+    }
+
+    @Test
+    fun soundStartsAnywhereInTheRecording() {
+        val starts = List(1_000) { randomStart(60_000, kotlin.random.Random(it)) }
+        assertTrue(starts.all { it in 0 until 60_000 })
+        assertTrue(starts.min() < 5_000 && starts.max() > 55_000)
+        assertEquals(0L, randomStart(-1)) // Length unknown.
     }
 
     @Test
@@ -107,6 +132,7 @@ class AlarmTest {
         val alarm = Alarm(
             id = 3, hour = 22, minute = 5, name = "Pills \"now\"", days = setOf(FRIDAY),
             color = 0xFF3D8BFF.toInt(), flashlight = true, vibrate = true, rampMinutes = 30,
+            wakeWith = WakeWith.BOTH, soundUri = "content://files/a%20b", soundName = "Rain.mp3",
             enabled = false, handledUntil = 1_780_000_000_000, snoozedUntil = 1_780_000_600_000,
         )
         assertEquals(alarm, Alarm.fromJson(org.json.JSONObject(alarm.toJson().toString())))

@@ -75,14 +75,14 @@ fun SettingsScreen(
                 hint = if (snoozeMinutes == AlarmSettings.SNOOZE_OFF) {
                     "Alarms won't show a Snooze button"
                 } else {
-                    "The light goes back to dim, then brightens again over this time"
+                    "The light goes back to dim and the sound to quiet, then both build up again over this time"
                 },
             ) {
                 MinuteChoices("Custom snooze", AlarmSettings.SnoozeChoices, snoozeMinutes, onSnoozeMinutes)
             }
             Section(
                 "Silence after",
-                hint = "If you don't respond, the light, flashlight and vibration stop this long after the alarm time",
+                hint = "If you don't respond, the light, sound and vibration stop this long after the alarm time",
             ) {
                 MinuteChoices("Custom silence time", AlarmSettings.SilenceChoices, silenceMinutes, onSilenceMinutes)
             }

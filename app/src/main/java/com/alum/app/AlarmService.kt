@@ -25,8 +25,8 @@ import kotlinx.coroutines.flow.StateFlow
 import java.util.Date
 
 /**
- * Runs while an alarm's light is on: brightens the flashlight, vibrates at the set time, and shows
- * [LightActivity] over the lock screen through a full-screen notification.
+ * Runs while an alarm is going: brightens the flashlight, plays the sound, vibrates at the set time,
+ * and shows [LightActivity] over the lock screen through a full-screen notification.
  */
 class AlarmService : Service() {
 
@@ -35,6 +35,7 @@ class AlarmService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val ticker = Runnable { tick() }
     private lateinit var torch: Torch
+    private lateinit var sound: AlarmSound
     private lateinit var vibrator: Vibrator
     private var vibrating = false
     private var shownNotification: Pair<Session, Boolean>? = null
@@ -44,6 +45,7 @@ class AlarmService : Service() {
         super.onCreate()
         running = this
         torch = Torch(this)
+        sound = AlarmSound(this)
         @Suppress("DEPRECATION") // The replacement needs Android 12.
         vibrator = getSystemService(VIBRATOR_SERVICE) as Vibrator
         getSystemService(NotificationManager::class.java).createNotificationChannel(
@@ -92,6 +94,7 @@ class AlarmService : Service() {
     override fun onDestroy() {
         handler.removeCallbacks(ticker)
         torch.off()
+        sound.stop()
         vibrator.cancel()
         _current.value = null
         running = null
@@ -106,7 +109,7 @@ class AlarmService : Service() {
 
         // Once an alarm is due it takes over from any earlier one, and it stops by itself after the time chosen in settings.
         val newestDue = sessions.filter { it.isDue(now) }
-            .maxWithOrNull(compareBy({ it.target }, { it.alarm.vibrate }, { it.alarm.flashlight }))
+            .maxWithOrNull(compareBy({ it.target }, { it.alarm.wakeWith.sound }, { it.alarm.vibrate }, { it.alarm.usesFlashlight }))
         sessions.filter { it.isDue(now) && (it != newestDue || now >= it.target + silenceAfter) }
             .forEach { finish(it) }
 
@@ -120,8 +123,12 @@ class AlarmService : Service() {
 
         val due = session.isDue(now)
         if (shownNotification != session to due) showNotification(session, due)
-        if (session.alarm.flashlight) torch.set(session.lightLevel(now), due) else torch.off()
-        setVibrating(due && session.alarm.vibrate)
+        val alarm = session.alarm
+        val level = session.lightLevel(now)
+        if (alarm.usesFlashlight) torch.set(level, due) else torch.off()
+        if (alarm.wakeWith.sound) sound.play(alarm.soundUri, level) else sound.stop()
+        // If no sound will play at all, vibrating is better than letting the alarm pass unnoticed.
+        setVibrating(due && (alarm.vibrate || sound.failed))
         handler.postDelayed(ticker, TICK_MS)
     }
 
@@ -182,10 +189,15 @@ class AlarmService : Service() {
             PendingIntent.FLAG_IMMUTABLE,
         )
         val time = session?.let { DateFormat.getTimeFormat(this).format(Date(it.target)) }.orEmpty()
+        val change = when (session?.alarm?.wakeWith) {
+            WakeWith.SOUND -> "louder"
+            WakeWith.BOTH -> "brighter and louder"
+            else -> "brighter"
+        }
         val notification = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(session?.alarm?.name?.ifBlank { null } ?: "Light alarm")
-            .setContentText(if (due) "It's $time" else "Getting brighter until $time")
+            .setContentTitle(session?.alarm?.name?.ifBlank { null } ?: "Alarm")
+            .setContentText(if (due) "It's $time" else "Getting $change until $time")
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
