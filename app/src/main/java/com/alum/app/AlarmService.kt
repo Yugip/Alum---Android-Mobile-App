@@ -25,8 +25,8 @@ import kotlinx.coroutines.flow.StateFlow
 import java.util.Date
 
 /**
- * Runs while an alarm's light is on: brightens the flashlight, vibrates at the set time, and shows
- * [LightActivity] over the lock screen through a full-screen notification.
+ * Runs while an alarm is going: brightens the flashlight, plays the sound, vibrates at the set time,
+ * and shows [LightActivity] over the lock screen through a full-screen notification.
  */
 class AlarmService : Service() {
 
@@ -35,6 +35,7 @@ class AlarmService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val ticker = Runnable { tick() }
     private lateinit var torch: Torch
+    private lateinit var sound: AlarmSound
     private lateinit var vibrator: Vibrator
     private var vibrating = false
     private var shownNotification: Pair<Session, Boolean>? = null
@@ -44,6 +45,7 @@ class AlarmService : Service() {
         super.onCreate()
         running = this
         torch = Torch(this)
+        sound = AlarmSound(this)
         @Suppress("DEPRECATION") // The replacement needs Android 12.
         vibrator = getSystemService(VIBRATOR_SERVICE) as Vibrator
         getSystemService(NotificationManager::class.java).createNotificationChannel(
@@ -59,16 +61,29 @@ class AlarmService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            stopCurrent()
-            return START_REDELIVER_INTENT
+        // If Android has to restart us it repeats alarm starts, but must not repeat button presses.
+        when (intent?.action) {
+            ACTION_STOP -> {
+                stopCurrent()
+                return START_NOT_STICKY
+            }
+            ACTION_SNOOZE -> {
+                snoozeCurrent()
+                return START_NOT_STICKY
+            }
         }
         acquireWakeLock(this)
-        val target = intent?.getLongExtra(AlarmScheduler.EXTRA_TARGET, 0L) ?: 0L
         val alarm = AlarmStore.get(this).get(intent?.getIntExtra(AlarmScheduler.EXTRA_ID, 0) ?: 0)
+        val firedTarget = intent?.getLongExtra(AlarmScheduler.EXTRA_TARGET, 0L) ?: 0L
+        // Android repeats the original start if it had to restart us, so check for a later snooze.
+        val target = maxOf(firedTarget, alarm?.snoozedUntil ?: 0L)
         if (alarm != null && alarm.enabled && sessions.none { it.alarm.id == alarm.id && it.target == target }) {
-            val rampStart = intent!!.getLongExtra(AlarmScheduler.EXTRA_RAMP_START, target)
-            sessions += Session(alarm, rampStart, target)
+            sessions += if (target == firedTarget) {
+                Session.of(alarm, intent!!.getLongExtra(AlarmScheduler.EXTRA_RAMP_START, target), target)
+            } else {
+                val now = System.currentTimeMillis()
+                Session(alarm, lightStart = now, soundStart = now, target = target)
+            }
         }
         // Android requires a notification for every start, even if there turns out to be nothing to do.
         if (shownNotification == null) showNotification(sessions.firstOrNull(), false)
@@ -79,6 +94,7 @@ class AlarmService : Service() {
     override fun onDestroy() {
         handler.removeCallbacks(ticker)
         torch.off()
+        sound.stop()
         vibrator.cancel()
         _current.value = null
         running = null
@@ -89,11 +105,14 @@ class AlarmService : Service() {
     private fun tick() {
         handler.removeCallbacks(ticker)
         val now = System.currentTimeMillis()
+        val silenceMinutes = AlarmSettings.get(this).silenceMinutes.value
+        val silenceAfter =
+            if (silenceMinutes == AlarmSettings.OFF) Long.MAX_VALUE else silenceMinutes * 60_000L
 
-        // Once an alarm is due it takes over from any earlier one, and it stops by itself eventually.
+        // Once an alarm is due it takes over from any earlier one, and it stops by itself after the time chosen in settings.
         val newestDue = sessions.filter { it.isDue(now) }
-            .maxWithOrNull(compareBy({ it.target }, { it.alarm.vibrate }, { it.alarm.flashlight }))
-        sessions.filter { it.isDue(now) && (it != newestDue || now > it.target + MAX_FULL_LIGHT_MS) }
+            .maxWithOrNull(compareBy({ it.target }, { it.alarm.sound }, { it.alarm.vibrates }, { it.alarm.usesFlashlight }))
+        sessions.filter { it.isDue(now) && (it != newestDue || now - it.target >= silenceAfter) }
             .forEach { finish(it) }
 
         val session = sessions.minByOrNull { it.target }
@@ -106,13 +125,31 @@ class AlarmService : Service() {
 
         val due = session.isDue(now)
         if (shownNotification != session to due) showNotification(session, due)
-        if (session.alarm.flashlight) torch.set(session.lightLevel(now), due) else torch.off()
-        setVibrating(due && session.alarm.vibrate)
+        val alarm = session.alarm
+        if (alarm.usesFlashlight && session.lightOn(now)) torch.set(session.lightLevel(now), due) else torch.off()
+        if (session.soundOn(now)) sound.play(alarm.soundUri, session.soundLevel(now)) else sound.stop()
+        // If no sound will play at all, vibrating is better than letting the alarm pass unnoticed.
+        setVibrating(due && (alarm.vibrates || sound.failed))
         handler.postDelayed(ticker, TICK_MS)
     }
 
     private fun stopCurrent() {
         _current.value?.let { finish(it) }
+        tick()
+    }
+
+    private fun snoozeCurrent() {
+        val session = _current.value
+        val minutes = AlarmSettings.get(this).snoozeMinutes.value
+        if (session != null && minutes != AlarmSettings.OFF) {
+            acquireWakeLock(this) // Restarts its time limit.
+            val snoozed = session.snoozed(System.currentTimeMillis(), minutes)
+            sessions -= session
+            sessions += snoozed
+            val store = AlarmStore.get(this)
+            store.markSnoozed(session.alarm.id, snoozed.target)
+            store.get(session.alarm.id)?.let { AlarmScheduler.scheduleSnoozeEnd(this, it) }
+        }
         tick()
     }
 
@@ -152,23 +189,33 @@ class AlarmService : Service() {
             Intent(this, LightActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE,
         )
-        val stop = PendingIntent.getService(
-            this, 0, Intent(this, AlarmService::class.java).setAction(ACTION_STOP),
-            PendingIntent.FLAG_IMMUTABLE,
-        )
         val time = session?.let { DateFormat.getTimeFormat(this).format(Date(it.target)) }.orEmpty()
+        val alarm = session?.alarm
+        val waiting = when {
+            alarm?.light == true && alarm.sound -> "Getting brighter and louder until $time"
+            alarm?.light == true -> "Getting brighter until $time"
+            alarm?.sound == true -> "Getting louder until $time"
+            else -> "Alarm at $time"
+        }
         val notification = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(session?.alarm?.name?.ifBlank { null } ?: "Light alarm")
-            .setContentText(if (due) "It's $time" else "Getting brighter until $time")
+            .setContentTitle(alarm?.name?.ifBlank { null } ?: "Alarm")
+            .setContentText(if (due) "It's $time" else waiting)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setOngoing(true)
+            .setOnlyAlertOnce(true) // Otherwise each update pops up a banner over the light.
             .setContentIntent(openLight)
             .setFullScreenIntent(openLight, true)
-            .addAction(0, "Stop", stop)
+            .apply {
+                val minutes = AlarmSettings.get(this@AlarmService).snoozeMinutes.value
+                if (minutes != AlarmSettings.OFF) {
+                    addAction(0, "Snooze $minutes min", serviceAction(ACTION_SNOOZE))
+                }
+            }
+            .addAction(0, "Stop", serviceAction(ACTION_STOP))
             .build()
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED
@@ -182,16 +229,18 @@ class AlarmService : Service() {
         shownNotification = session?.let { it to due }
     }
 
+    private fun serviceAction(action: String): PendingIntent = PendingIntent.getService(
+        this, 0, Intent(this, AlarmService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE,
+    )
+
     companion object {
         private const val CHANNEL = "light_alarm"
         private const val ACTION_STOP = "com.alum.app.STOP"
+        private const val ACTION_SNOOZE = "com.alum.app.SNOOZE"
         private const val TICK_MS = 250L
 
-        /** Stop on its own after this long at full light, to spare the battery and the LED. */
-        private const val MAX_FULL_LIGHT_MS = 15 * 60_000L
-
-        /** Longer than the longest brightening period plus [MAX_FULL_LIGHT_MS]. */
-        private const val WAKE_LOCK_MS = 2 * 60 * 60_000L
+        /** Longer than the longest snooze plus the longest time at full light. */
+        private const val WAKE_LOCK_MS = (2 * AlarmSettings.MAX_MINUTES + 60) * 60_000L
 
         private val _current = MutableStateFlow<Session?>(null)
 
@@ -217,6 +266,11 @@ class AlarmService : Service() {
             running?.stopCurrent()
         }
 
+        /** Dims the alarm that is showing and starts it again over the chosen snooze time. */
+        fun snooze() {
+            running?.snoozeCurrent()
+        }
+
         /** Turns the light off for an alarm that was edited, switched off or deleted. */
         fun drop(alarmId: Int) {
             running?.run {
@@ -229,7 +283,11 @@ class AlarmService : Service() {
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "alum:light")
                 .apply { setReferenceCounted(false) }
                 .also { wakeLock = it }
-            lock.acquire(WAKE_LOCK_MS)
+            if (AlarmSettings.get(context).silenceMinutes.value == AlarmSettings.OFF) {
+                lock.acquire() // The alarm may go on for any length of time.
+            } else {
+                lock.acquire(WAKE_LOCK_MS)
+            }
         }
 
         private fun releaseWakeLock() {

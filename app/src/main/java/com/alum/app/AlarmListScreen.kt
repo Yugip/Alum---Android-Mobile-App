@@ -8,37 +8,32 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -51,28 +46,24 @@ import java.util.Locale
 @Composable
 fun AlarmListScreen(
     alarms: List<Alarm>,
-    themeMode: ThemeMode,
-    onThemeMode: (ThemeMode) -> Unit,
     onAdd: () -> Unit,
     onEdit: (Alarm) -> Unit,
     onToggle: (Alarm, Boolean) -> Unit,
+    onSettings: () -> Unit,
 ) {
-    var choosingTheme by rememberSaveable { mutableStateOf(false) }
-    if (choosingTheme) {
-        ThemeDialog(themeMode, onSelect = onThemeMode, onClose = { choosingTheme = false })
-    }
-
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Alarms") },
-                actions = { TextButton(onClick = { choosingTheme = true }) { Text("Theme") } },
+            CenterAlignedTopAppBar(
+                navigationIcon = { AppLogo() },
+                title = { AppName() },
+                actions = { TextButton(onClick = onSettings) { Text("Settings") } },
             )
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(onClick = onAdd) { Text("Add alarm") }
         },
     ) { insets ->
+        if (alarms.isEmpty()) EmptyBackground(Modifier.padding(insets))
         LazyColumn(
             modifier = Modifier.padding(insets),
             // Room at the bottom so the button never covers the last alarm.
@@ -80,14 +71,6 @@ fun AlarmListScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item { PermissionCards() }
-            if (alarms.isEmpty()) {
-                item {
-                    Text(
-                        "No alarms yet. Add one and your phone will light up gradually until the time you set.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
             items(alarms, key = { it.id }) { alarm ->
                 AlarmCard(alarm, onClick = { onEdit(alarm) }, onToggle = { onToggle(alarm, it) })
             }
@@ -95,30 +78,28 @@ fun AlarmListScreen(
     }
 }
 
+/** The logo in grey behind the empty list. */
 @Composable
-private fun ThemeDialog(selected: ThemeMode, onSelect: (ThemeMode) -> Unit, onClose: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text("Theme") },
-        text = {
-            Column(Modifier.selectableGroup()) {
-                ThemeMode.entries.forEach { mode ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .selectable(mode == selected, role = Role.RadioButton) { onSelect(mode) }
-                            .padding(vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(selected = mode == selected, onClick = null)
-                        Text(mode.label, style = MaterialTheme.typography.bodyLarge)
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onClose) { Text("Done") } },
-    )
+private fun EmptyBackground(modifier: Modifier) {
+    Column(
+        modifier = modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_launcher_foreground),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
+            modifier = Modifier.size(320.dp),
+        )
+        // The logo's file has wide empty margins, so this tucks the text in closer.
+        Text(
+            "No alarms yet",
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.offset(y = (-80).dp),
+        )
+    }
 }
 
 @Composable
@@ -145,7 +126,7 @@ private fun AlarmCard(alarm: Alarm, onClick: () -> Unit, onToggle: (Boolean) -> 
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(time, style = MaterialTheme.typography.displaySmall)
-                    Box(
+                    if (alarm.light) Box(
                         Modifier
                             .size(16.dp)
                             .clip(CircleShape)
@@ -155,8 +136,10 @@ private fun AlarmCard(alarm: Alarm, onClick: () -> Unit, onToggle: (Boolean) -> 
                 }
                 val extras = listOfNotNull(
                     describeDays(alarm.days),
-                    "Flashlight".takeIf { alarm.flashlight },
-                    "Vibration".takeIf { alarm.vibrate },
+                    "Light".takeIf { alarm.light },
+                    "Flashlight".takeIf { alarm.usesFlashlight },
+                    "Sound".takeIf { alarm.sound },
+                    "Vibration".takeIf { alarm.vibrates },
                 )
                 Text(
                     extras.joinToString(" · "),

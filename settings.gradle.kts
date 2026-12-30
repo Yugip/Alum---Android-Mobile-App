@@ -17,5 +17,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Alum"
+rootProject.name = "Aluminap"
 include(":app")

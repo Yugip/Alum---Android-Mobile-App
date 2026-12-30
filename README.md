@@ -1,4 +1,5 @@
 # Aluminap
+An alarm app that brightens the phone screen and phone light without sound.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/Platform-Android-3DDC84.svg)](https://developer.android.com/)

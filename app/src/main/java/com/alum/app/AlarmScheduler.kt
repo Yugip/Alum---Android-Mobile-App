@@ -24,9 +24,19 @@ object AlarmScheduler {
     /** Replaces whatever was scheduled for [alarm] with its next occurrence after [after]. */
     fun schedule(context: Context, alarm: Alarm, after: Long = System.currentTimeMillis()) {
         cancel(context, alarm.id)
-        if (!canSchedule(context)) return
         val target = alarm.nextTarget(after) ?: return
-        val rampStart = alarm.rampStart(target, System.currentTimeMillis())
+        set(context, alarm, target, alarm.rampStart(target, System.currentTimeMillis()))
+    }
+
+    /**
+     * Has Android start the light when the snooze ends. The running [AlarmService] normally gets
+     * there by itself, so this only matters if the app is killed during the snooze.
+     */
+    fun scheduleSnoozeEnd(context: Context, alarm: Alarm) =
+        set(context, alarm, target = alarm.snoozedUntil, rampStart = alarm.snoozedUntil)
+
+    private fun set(context: Context, alarm: Alarm, target: Long, rampStart: Long) {
+        if (!canSchedule(context)) return
         val intent = fireIntent(context)
             .putExtra(EXTRA_ID, alarm.id)
             .putExtra(EXTRA_TARGET, target)
